@@ -49,6 +49,8 @@ npm workspaces, один `package-lock.json`:
 
 Скиллы Matt Pocock установлены локально в .claude/skills; версия записана в skills-lock.json. Повторная установка не нужна.
 
+OpenCode на раннере (`.github/workflows/opencode.yml`) читает их оттуда же. Скиллы `triage`, `to-spec`, `to-tickets` и `implement-spec` скрыты из автоматического списка: загружай их инструментом skill по точному имени. Node 22.19.0, npm 11.18.0 и зависимости там уже установлены, для Playwright задан `PLAYWRIGHT_CHANNEL=chrome`.
+
 ### Issue tracker
 
 GitHub Issues репозитория vasiliy112112/ai-for-developers-project-387. Спецификация и решения первого проекта доступны по ссылкам. См. `docs/agents/issue-tracker.md`.
