@@ -1,0 +1,73 @@
+import type { FastifyInstance } from "fastify";
+import { formatInZone, minutesToMs, startProblem } from "../domain/schedule.js";
+import { ApiHttpError } from "../errors.js";
+import type { RouteHandlers } from "../generated/fastify.gen.js";
+import type { Booking } from "../generated/index.js";
+import { zCreateBookingBody } from "../generated/zod.gen.js";
+import type { Store, StoredBooking } from "../store.js";
+import { parseInput } from "../validation.js";
+
+const bookingLabels = {
+  eventTypeId: "Тип встречи",
+  startAt: "Начало встречи",
+  guestName: "Имя",
+  guestEmail: "Email",
+};
+
+/** Public representation: times in the owner's zone, type title joined (decision 05). */
+function toBooking(stored: StoredBooking, store: Store): Booking {
+  return {
+    id: stored.id,
+    eventTypeId: stored.eventTypeId,
+    eventTypeTitle: store.findEventType(stored.eventTypeId)?.title ?? stored.eventTypeId,
+    guestName: stored.guestName,
+    guestEmail: stored.guestEmail,
+    startAt: formatInZone(stored.start),
+    endAt: formatInZone(stored.end),
+  };
+}
+
+export function registerBookingRoutes(app: FastifyInstance, store: Store, now: () => number): void {
+  const createBooking: RouteHandlers["createBooking"] = async (request, reply) => {
+    const input = parseInput(zCreateBookingBody, request.body, bookingLabels, [
+      "guestName",
+      "guestEmail",
+    ]);
+    const eventType = store.findEventType(input.eventTypeId);
+    if (eventType === undefined) {
+      throw new ApiHttpError("NOT_FOUND", "Такого типа встречи нет.");
+    }
+    const start = Date.parse(input.startAt);
+    const problem = startProblem(start, eventType.durationMinutes, now());
+    if (problem !== null) {
+      throw new ApiHttpError("VALIDATION_ERROR", problem);
+    }
+    const stored = store.tryAddBooking({
+      eventTypeId: eventType.id,
+      guestName: input.guestName,
+      guestEmail: input.guestEmail,
+      start,
+      end: start + minutesToMs(eventType.durationMinutes),
+    });
+    if (stored === null) {
+      throw new ApiHttpError(
+        "SLOT_CONFLICT",
+        "Это время уже занято. Выберите другой свободный слот.",
+      );
+    }
+    return reply.code(201).send(toBooking(stored, store));
+  };
+
+  const listBookings: RouteHandlers["listBookings"] = async (_request, reply) => {
+    const current = now();
+    const items = store
+      .listBookings()
+      .filter((booking) => booking.start > current)
+      .toSorted((a, b) => a.start - b.start)
+      .map((booking) => toBooking(booking, store));
+    return reply.code(200).send({ items });
+  };
+
+  app.get("/api/bookings", listBookings);
+  app.post("/api/bookings", createBooking);
+}

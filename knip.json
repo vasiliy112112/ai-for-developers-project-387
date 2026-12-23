@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    ".claude/**",
+    "apps/web/src/api/generated/**",
+    "apps/api/src/generated/**",
+    "**/.tsbuild/**"
+  ],
+  "workspaces": {
+    "packages/contract": {
+      "ignoreDependencies": ["@typespec/http", "@typespec/openapi", "@typespec/openapi3"]
+    }
+  }
+}

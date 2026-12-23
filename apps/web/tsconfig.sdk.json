@@ -1,0 +1,21 @@
+{
+  // Generated Hey API SDK (src/api/generated) as its own TypeScript project.
+  // Its bundled fetch runtime assigns `undefined` to optional properties, which
+  // exactOptionalPropertyTypes rejects (no compatible generator version/option, see ADR 0001).
+  // Only that flag is relaxed here; every other strict option of tsconfig.base.json applies.
+  // The app and tests reference this project and consume its emitted declarations.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": false,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": [],
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "src/api/generated",
+    "outDir": ".tsbuild/sdk",
+    "tsBuildInfoFile": ".tsbuild/sdk.tsbuildinfo"
+  },
+  "include": ["src/api/generated"]
+}

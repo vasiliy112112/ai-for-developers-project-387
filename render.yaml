@@ -1,0 +1,16 @@
+# Render Blueprint for the single-container app (Dockerfile in the repository root).
+# Data lives in memory: exactly one instance, and every restart, redeploy or free-plan
+# spin-down resets event types and bookings (decision 06). Do not scale it out.
+services:
+  - type: web
+    name: call-calendar
+    runtime: docker
+    plan: free
+    region: frankfurt
+    numInstances: 1
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      # The server listens on PORT (Dockerfile default 3000); set it explicitly for Render.
+      - key: PORT
+        value: "10000"

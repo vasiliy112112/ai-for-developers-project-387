@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "noEmit": true
+  },
+  "include": ["src", "vite.config.ts"],
+  // The generated SDK is checked by its own project; imports of it resolve to its declarations.
+  "exclude": ["src/api/generated"],
+  "references": [{ "path": "./tsconfig.sdk.json" }]
+}

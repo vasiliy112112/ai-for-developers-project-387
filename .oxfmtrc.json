@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "ignorePatterns": [
+    ".claude/**",
+    "docs/**",
+    "*.md",
+    "skills-lock.json",
+    ".github/workflows/hexlet-check.yml",
+    "packages/contract/generated/**",
+    "apps/web/src/api/generated/**",
+    "apps/api/src/generated/**",
+    "**/.tsbuild/**",
+    "test-results/**",
+    "playwright-report/**"
+  ]
+}

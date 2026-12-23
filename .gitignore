@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+.tsbuild/
+# Local MCP config may hold credentials; the template is .mcp.json.example.
+.mcp.json

@@ -1,0 +1,23 @@
+name: release-please
+
+# Opens/updates a release PR from Conventional Commits on main and tags releases when it is merged.
+# Requires the repository setting "Allow GitHub Actions to create and approve pull requests".
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      # Manifest mode: release-please-config.json and .release-please-manifest.json.
+      - uses: googleapis/release-please-action@v5.0.4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

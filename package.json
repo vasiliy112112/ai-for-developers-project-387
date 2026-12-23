@@ -1,0 +1,40 @@
+{
+  "name": "call-calendar",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "packages/contract"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently --names api,web --kill-others-on-fail \"npm run dev -w @call-calendar/api\" \"npm run dev -w @call-calendar/web\"",
+    "generate": "npm run generate -w @call-calendar/contract",
+    "generate:check": "node scripts/check-generated.mjs",
+    "build": "npm run build --workspaces --if-present",
+    "start": "npm run start -w @call-calendar/api",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.e2e.json --noEmit",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "playwright test",
+    "knip": "knip",
+    "check": "npm run generate:check && npm run format:check && npm run lint && npm run typecheck && npm run knip && npm run test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "concurrently": "10.1.0",
+    "knip": "6.57.0",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.19.0 <23",
+    "npm": ">=11.18.0 <12"
+  }
+}
