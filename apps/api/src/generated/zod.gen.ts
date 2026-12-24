@@ -11,6 +11,7 @@ export const zBooking = z.object({
     eventTypeTitle: z.string(),
     guestName: z.string(),
     guestEmail: z.string(),
+    topic: z.string().max(120).optional(),
     startAt: z.iso.datetime({ offset: true }),
     endAt: z.iso.datetime({ offset: true })
 });
@@ -35,7 +36,8 @@ export const zCreateBookingRequest = z.object({
     eventTypeId: z.string().min(1),
     startAt: z.iso.datetime({ offset: true }),
     guestName: z.string().min(1).max(120),
-    guestEmail: z.email().max(254)
+    guestEmail: z.email().max(254),
+    topic: z.string().max(120).optional()
 });
 
 /**

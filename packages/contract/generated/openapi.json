@@ -396,6 +396,11 @@
           "guestEmail": {
             "type": "string"
           },
+          "topic": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Тема разговора; поля нет, если гость её не указал."
+          },
           "startAt": {
             "type": "string",
             "format": "date-time"
@@ -470,6 +475,11 @@
             "type": "string",
             "maxLength": 254,
             "format": "email"
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Тема разговора. Пробелы по краям обрезаются; пустая строка означает, что темы нет."
           }
         },
         "description": "Данные гостя для записи на выбранный старт. Конец встречи вычисляет сервер."
