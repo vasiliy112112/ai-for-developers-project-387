@@ -58,7 +58,7 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Read-only shell: everything is denied except the listed commands. No subagents, no skills
-          # and no web; execute is denied because its code can reach the network.
+          # and no web. The webfetch rule also stops requests from execute; it is off because a review needs no code runs.
           OPENCODE_CONFIG_CONTENT: >-
             {"permissions":[
             {"action":"edit","resource":"*","effect":"deny"},
