@@ -18,7 +18,8 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.e2e.json --noEmit",
-    "test": "npm run test --workspaces --if-present",
+    "test": "npm run test:scripts && npm run test --workspaces --if-present",
+    "test:scripts": "vitest run --dir scripts",
     "test:e2e": "playwright test",
     "knip": "knip",
     "check": "npm run generate:check && npm run format:check && npm run lint && npm run typecheck && npm run knip && npm run test && npm run test:e2e"

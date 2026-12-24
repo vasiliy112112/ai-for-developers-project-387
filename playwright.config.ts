@@ -2,6 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = 4173;
 
+// The browser-check workflow keeps traces, screenshots and reports of passed tests as well.
+const evidence = Boolean(process.env.BROWSER_EVIDENCE);
+const evidenceDir = "browser-evidence";
+
 /**
  * Browser tests run the production build: one API process that also serves the UI.
  * APP_NOW freezes the server clock so the booking window does not depend on the real date.
@@ -13,10 +17,21 @@ export default defineConfig({
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  reporter: process.env.CI ? [["list"], ["github"]] : "list",
+  outputDir: evidence ? `${evidenceDir}/tests` : "test-results",
+  reporter: [
+    ["list"],
+    ...(process.env.CI ? [["github"] as const] : []),
+    ...(evidence
+      ? [
+          ["html", { outputFolder: `${evidenceDir}/report`, open: "never" }] as const,
+          ["json", { outputFile: `${evidenceDir}/results.json` }] as const,
+        ]
+      : []),
+  ],
   use: {
     baseURL: `http://127.0.0.1:${String(port)}`,
-    trace: "retain-on-failure",
+    trace: evidence ? "on" : "retain-on-failure",
+    screenshot: evidence ? "on" : "off",
     ...devices["Desktop Chrome"],
     ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
   },
