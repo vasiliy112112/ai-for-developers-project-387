@@ -120,6 +120,32 @@ describe("POST /api/bookings", () => {
       expect(await listItems()).toEqual([]);
     });
 
+    it.each([
+      ["a line feed", "\n"],
+      ["a carriage return", "\r"],
+      ["a CRLF pair", "\r\n"],
+      ["a line separator", "\u2028"],
+      ["a paragraph separator", "\u2029"],
+    ])("rejects a topic with %s inside with 400 naming the field", async (_name, lineBreak) => {
+      const response = await book("short", "10:00", { topic: `Обсудить${lineBreak}проект` });
+
+      expect(response.status).toBe(400);
+      expect(await expectMatchesContract(response, "post", PATH)).toEqual({
+        code: "VALIDATION_ERROR",
+        message: "Поле «Тема разговора»: должна быть одной строкой, без переводов строки.",
+      });
+      expect(await listItems()).toEqual([]);
+    });
+
+    it("trims line breaks around the topic like spaces", async () => {
+      const response = await book("short", "10:00", { topic: "\r\n Обсудить проект \n" });
+
+      expect(response.status).toBe(201);
+      expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({
+        topic: "Обсудить проект",
+      });
+    });
+
     it("rejects a conflicting time with a topic and does not keep the rejected topic", async () => {
       expect((await book("long", "10:00", { topic: "Первая тема" })).status).toBe(201);
 
