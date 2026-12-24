@@ -340,7 +340,7 @@ function Confirmation({ booking, timeZone }: { booking: Booking; timeZone: strin
             <Text component="dt" fw={600} mt="xs">
               Тема разговора
             </Text>
-            <Text component="dd" m={0}>
+            <Text component="dd" m={0} style={{ overflowWrap: "anywhere" }}>
               {booking.topic}
             </Text>
           </>

@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // The server clock is frozen at 2026-12-23 12:00 Moscow time (playwright.config.ts),
@@ -25,6 +26,17 @@ async function choose(group: Locator, name: string, label = name) {
 async function fillGuest(page: Page, name: string, email: string) {
   await page.getByRole("textbox", { name: "Имя" }).fill(name);
   await page.getByRole("textbox", { name: "Email" }).fill(email);
+}
+
+/** The text itself, not only its box, ends before the right edge of the screen. */
+async function expectInsideScreen(text: Locator) {
+  await expect(text).toBeVisible();
+  const overflow = await text.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().right - document.documentElement.clientWidth;
+  });
+  expect(overflow).toBeLessThanOrEqual(0);
 }
 
 test("owner creates types, guest books with a topic, owner sees the meeting", async ({ page }) => {
@@ -146,6 +158,24 @@ test("a booking without a topic shows no topic line to the guest or the owner", 
     .filter({ hasText: guest });
   await expect(meeting).toContainText(`plain-${suffix}@example.test`);
   await expect(meeting).not.toContainText("Тема разговора");
+});
+
+test("a long topic without spaces stays readable on a narrow screen", async ({ page }) => {
+  const suffix = unique();
+  await createEventType(page, `narrow-${suffix}`, `Узкий экран ${suffix}`, 30);
+  await page.setViewportSize({ width: 375, height: 800 });
+  const topic = `https://example.test/${suffix}/`.padEnd(120, "x");
+
+  await page.goto(`/book/narrow-${suffix}?date=2026-12-30`);
+  await choose(page.getByRole("radiogroup", { name: /Свободное время/ }), "09:00");
+  await fillGuest(page, `Гость ${suffix}`, `narrow-${suffix}@example.test`);
+  await page.getByRole("textbox", { name: "Тема разговора" }).fill(topic);
+  await page.getByRole("button", { name: "Записаться" }).click();
+  await expect(page.getByText("Запись подтверждена")).toBeVisible();
+  await expectInsideScreen(page.getByText(topic, { exact: true }));
+
+  await page.goto("/owner/bookings");
+  await expectInsideScreen(page.getByText(`Тема разговора: ${topic}`, { exact: true }));
 });
 
 for (const [path, heading] of [
