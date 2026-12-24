@@ -91,9 +91,11 @@ jobs:
           only: they vary on shared runners, never create tasks for them.
 
           For every finding:
-          1. Look for an existing task before you create anything. List issues of all states with
-             gh issue list --state all --limit 500 --json number,title,state,stateReason,labels,body
-             and compare the audit-key line in the body and, for issues without it, the meaning.
+          1. Look for an existing task before you create anything. Compare the audit-key line in the bodies of
+             gh issue list --label audit --state all --limit 10000 --json number,title,state,stateReason,body
+             If no key matches, look for a task about the same problem by title in
+             gh issue list --state all --limit 10000 --json number,title,state,labels
+             and read the similar ones.
           2. If a task exists, open or closed, do not create another one and do not comment on it.
           3. If there is none, find the cause in the code and create one issue in Russian with the labels audit,
              needs-triage and either bug or enhancement. Create at most 3 issues in one run, the most harmful for
@@ -108,7 +110,8 @@ jobs:
           - Create it if it does not exist.
           - Its latest entry is the last comment, or the body when there are no comments. Every entry ends with the
             line audit-state: and all current keys in alphabetical order, separated by commas, or none.
-          - If the state is the same as in the latest entry, do not write anything to the journal.
+          - If the state is the same as in the latest entry and you created no issues in this run, do not write
+            anything to the journal.
           - Otherwise add an entry in Russian: date, commit, run link, findings with links to their issues, or
             a plain statement that nothing was found.
 
