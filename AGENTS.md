@@ -29,6 +29,8 @@ Node 22.19.0 (`.nvmrc`) и npm 11.18.0 (`engines`: `>=11.18.0 <12`). В Node 22.
 - `npm run generate` — TypeSpec → OpenAPI → SDK и серверные артефакты (одна команда).
 - `npm run check` — все проверки: `generate:check` → `format:check` (oxfmt) → `lint` (oxlint `--deny-warnings`) → `typecheck` (tsc strict; в web сначала `tsc -b tsconfig.sdk.json`) → `knip` → `test` (Vitest) → `test:e2e` (Playwright). Эту же команду запускает CI (`.github/workflows/check.yml`).
 - `npm run test:e2e` — Playwright на собранном приложении (`npm run build` + один процесс API с UI на :4173, часы заморожены `APP_NOW`). Нужен Chromium Playwright (`npx playwright install chromium`, так делает CI) или `PLAYWRIGHT_CHANNEL=chrome` для установленного Google Chrome.
+- `npm run test:scripts` — тесты служебных скриптов из `scripts/` (входят в `npm run test`).
+- `BROWSER_EVIDENCE=1 npm run test:e2e` — то же, что `test:e2e`, но trace, скриншоты и отчёт всех тестов сохраняются в `browser-evidence/` (так делает `.github/workflows/browser-check.yml`).
 - `npm run build` — сборка API (`apps/api/dist`) и UI (`apps/web/dist`); не заменяет тесты.
 - `npm run dev` — API на 127.0.0.1:3000 (tsx watch) и Vite на localhost:5173 с прокси `/api` → API (`API_URL` меняет цель).
 - `npm start` — собранный API, который раздаёт и собранный UI из `apps/web/dist` (`PORT`, `HOST`, `WEB_DIST`). Данные в памяти, сброс при перезапуске; запускать одну копию.
@@ -50,6 +52,12 @@ npm workspaces, один `package-lock.json`:
 Скиллы Matt Pocock установлены локально в .claude/skills; версия записана в skills-lock.json. Повторная установка не нужна.
 
 OpenCode на раннере (`.github/workflows/opencode.yml`) читает их оттуда же. Скиллы `triage`, `to-spec`, `to-tickets` и `implement-spec` скрыты из автоматического списка: загружай их инструментом skill по точному имени. Node 22.19.0, npm 11.18.0 и зависимости там уже установлены, для Playwright задан `PLAYWRIGHT_CHANNEL=chrome`.
+
+Отдельные worktree для `implement-spec` создавай только внутри `.worktrees/` (каталог в `.gitignore`), файлы вне репозитория на раннере закрыты. В каждом worktree сначала выполни `npm ci`. Тикеты, которые идут строго друг за другом, можно выполнить в общей ветке без worktree.
+
+### Pull request и ревью
+
+Описание PR заполняется по `.github/pull_request_template.md`: связи, проверки с SHA, риск, откат. Критерии независимого ревью — в `REVIEW.md`; проверь по ним свои изменения до push. Замечания авторевью исправляй только по команде человека. На один PR действует предел запусков агента, его считает `scripts/agent-budget.mjs`.
 
 ### Issue tracker
 

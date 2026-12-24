@@ -1,0 +1,81 @@
+name: browser-check
+
+# Runs the browser scenarios on the exact head commit of a pull request, not on the merge commit,
+# and keeps traces and screenshots with that SHA. A person compares the SHA with the current head
+# before merging. Uses no secrets and no model.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Record the checked commit
+        id: commit
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          test "$sha" = "$HEAD_SHA"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - run: npm install --global npm@11.18.0
+
+      - run: npm ci
+
+      - name: Run browser scenarios
+        id: scenarios
+        env:
+          # Traces and screenshots of passed tests too, see playwright.config.ts.
+          BROWSER_EVIDENCE: "1"
+          PLAYWRIGHT_CHANNEL: chrome
+        run: npm run test:e2e
+
+      - name: Write the result
+        if: always() && steps.commit.outputs.sha
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          OUTCOME: ${{ steps.scenarios.outcome }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p browser-evidence
+          test -f browser-evidence/results.json || echo '{}' > browser-evidence/results.json
+          jq --arg sha "$SHA" --argjson pr "$NUMBER" --arg run "$RUN_URL" --arg outcome "$OUTCOME" '
+            [.. | objects | select(has("tests") and has("title")) | {title, passed: .ok}] as $scenarios
+            | {sha: $sha, pullRequest: $pr, run: $run,
+               passed: ($outcome == "success" and ($scenarios | length) > 0 and all($scenarios[]; .passed)),
+               scenarios: $scenarios}
+          ' browser-evidence/results.json > browser-evidence/summary.json
+          jq -r '
+            "## Браузерная проверка: \(if .passed then "пройдена" else "не пройдена" end)",
+            "", "SHA: `\(.sha)`", "", "| Сценарий | Результат |", "| --- | --- |",
+            (.scenarios[] | "| \(.title) | \(if .passed then "пройден" else "не пройден" end) |")
+          ' browser-evidence/summary.json >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.commit.outputs.sha
+        with:
+          name: browser-check-${{ steps.commit.outputs.sha }}
+          path: browser-evidence
+          if-no-files-found: error
+          # A re-run replaces the evidence of the previous attempt for the same commit.
+          overwrite: true
+          retention-days: 90

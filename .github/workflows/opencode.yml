@@ -3,6 +3,21 @@ name: opencode
 # The agent answers /oc and /opencode in issues, pull requests and diff comments.
 # Only logins listed in the repository variable AGENT_USERS (JSON array) can call it;
 # without the variable nobody can. Bots and pull requests from forks are rejected.
+#
+# The name of an admitted run is the record that scripts/agent-budget.mjs counts,
+# so its condition must stay the same as the one of the budget job.
+run-name: >-
+  ${{ github.event.comment.user.type != 'Bot' &&
+  contains(fromJSON(vars.AGENT_USERS || '[]'), github.event.comment.user.login) &&
+  (startsWith(github.event.comment.body, '/oc') ||
+  startsWith(github.event.comment.body, '/opencode') ||
+  contains(github.event.comment.body, ' /oc') ||
+  contains(github.event.comment.body, ' /opencode')) &&
+  format('agent {0} #{1}',
+  (github.event.pull_request || github.event.issue.pull_request) && 'PR' || 'issue',
+  github.event.issue.number || github.event.pull_request.number) ||
+  'comment without a command' }}
+
 on:
   issue_comment:
     types: [created]
@@ -11,8 +26,14 @@ on:
 
 permissions: {}
 
+env:
+  NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+  # Requests to the agent per pull request, including failed, cancelled and repeated runs.
+  AGENT_PR_LIMIT: 4
+
 jobs:
-  opencode:
+  # Decides without the model and without secrets whether the agent may start.
+  budget:
     if: |
       github.event.comment.user.type != 'Bot' &&
       contains(fromJSON(vars.AGENT_USERS || '[]'), github.event.comment.user.login) &&
@@ -20,29 +41,79 @@ jobs:
        startsWith(github.event.comment.body, '/opencode') ||
        contains(github.event.comment.body, ' /oc') ||
        contains(github.event.comment.body, ' /opencode'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      decision: ${{ steps.pull_request.outputs.decision || steps.issue.outputs.decision }}
+      used: ${{ steps.pull_request.outputs.used }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - name: Admit a request from an issue
+        id: issue
+        if: ${{ !github.event.pull_request && !github.event.issue.pull_request }}
+        run: echo "decision=allowed" >> "$GITHUB_OUTPUT"
+
+      # The counter always comes from the default branch, a pull request cannot replace it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event.pull_request || github.event.issue.pull_request
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Reject forks and check the limit of the pull request
+        id: pull_request
+        if: github.event.pull_request || github.event.issue.pull_request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$(gh pr view "$NUMBER" --json isCrossRepository --jq .isCrossRepository)" != "false" ]; then
+            echo "decision=fork" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          PR_CREATED_AT=$(gh pr view "$NUMBER" --json createdAt --jq .createdAt)
+          export PR_CREATED_AT
+          node scripts/agent-budget.mjs
+
+  agent:
+    needs: budget
+    if: needs.budget.outputs.decision == 'allowed'
     # Job level on purpose: comments without a command are skipped before they join the group,
     # so they cannot push a waiting command out of the queue.
     concurrency:
       group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
       issues: write
       pull-requests: write
-    env:
-      NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+    outputs:
+      reason: ${{ steps.fresh.outputs.reason || steps.agent.outputs.reason }}
     steps:
-      # Runs before the checkout, so code from a fork never meets the model key or the agent token.
-      - name: Reject pull requests from forks
-        if: github.event.pull_request || github.event.issue.pull_request
+      # "Re-run failed jobs" repeats this job with the old answer of the budget job.
+      - name: Check that the limit was counted for this attempt
+        id: fresh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COUNTED_ATTEMPT: ${{ needs.budget.outputs.attempt }}
         run: |
-          fork=$(gh pr view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository --jq .isCrossRepository)
-          if [ "$fork" != "false" ]; then
-            echo "::error::The agent does not work on pull requests from forks."
+          if [ "$COUNTED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "reason=partial_rerun" >> "$GITHUB_OUTPUT"
+            echo "::error::The limit was not counted again. Use Re-run all jobs."
+            exit 1
+          fi
+
+      - name: Check that the secrets are set
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          AGENT_GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
+        run: |
+          if [ -z "$OPENCODE_API_KEY" ] || [ -z "$AGENT_GITHUB_TOKEN" ]; then
+            echo "::error::OPENCODE_API_KEY or AGENT_GITHUB_TOKEN is not set."
             exit 1
           fi
 
@@ -73,6 +144,7 @@ jobs:
           git config --global user.email "opencode-agent@users.noreply.github.com"
 
       - name: Run OpenCode
+        id: agent
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           # Comments and issues go through GITHUB_TOKEN: its events do not start workflows,
@@ -99,8 +171,9 @@ jobs:
             answer="gh api repos/$GITHUB_REPOSITORY/pulls/$NUMBER/comments/$REVIEW_COMMENT_ID/replies -F body=@-"
           fi
 
-          timeout -k 10s 22m opencode run --standalone --auto --archived \
-            --model opencode/deepseek-v4.1-flash "
+          set +e
+          timeout -k 10s 50m opencode run --standalone --auto --archived \
+            --model "opencode/claude-sonnet-5-6#high" "
           You are the coding agent of $GITHUB_REPOSITORY, started by GitHub Actions.
           The trusted user $COMMENT_AUTHOR commented on issue or pull request #$NUMBER. That comment is your task.
 
@@ -111,12 +184,15 @@ jobs:
           - Project skills are in .claude/skills. Some are hidden from your skill list; when the task names
             a skill, load it with the skill tool by its exact ID, for example to-spec or implement-spec.
           - Nobody can answer questions during the run. If a decision is missing, ask in your answer and stop.
+          - The run is stopped after 50 minutes. Push finished work early.
 
           Rules for changes:
           - Change code only when the task asks for it.
           - On a pull request run gh pr checkout $NUMBER first, commit to its branch and run git push.
+            After the push update the checks and the SHA in the pull request description if they changed.
           - Otherwise create a branch, commit, push it and open the pull request with
             GH_TOKEN=\"\$AGENT_GITHUB_TOKEN\" gh pr create. Use that token for nothing else.
+            Fill in every section of .github/pull_request_template.md in the description.
           - Never push to the default branch, force-push, merge or release.
           - Commit messages follow Conventional Commits. Dependencies are installed; run npm run check before you push.
           - Files outside the repository are blocked. Pass long texts to gh through standard input.
@@ -128,4 +204,81 @@ jobs:
           $position
           Comment:
           $COMMENT_BODY
-          " < /dev/null
+          " < /dev/null 2>&1 | tee "$RUNNER_TEMP/agent.log"
+          code=${PIPESTATUS[0]}
+          set -e
+
+          case "$code" in
+            0) reason=completed ;;
+            124 | 137) reason=timeout ;;
+            *) reason=agent_failed ;;
+          esac
+          # The provider rejected the key: the agent did not get to the task.
+          if [ "$reason" = agent_failed ] && grep -q "Reconnect OpenCode Console" "$RUNNER_TEMP/agent.log"; then
+            reason=infra
+          fi
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          exit "$code"
+
+  # Publishes why the agent did not finish. Runs without the model and after it has stopped.
+  report:
+    needs: [budget, agent]
+    if: always() && needs.budget.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Publish the result
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          IS_PR: ${{ (github.event.pull_request || github.event.issue.pull_request) && 'true' || 'false' }}
+          DEFAULT_SHA: ${{ github.sha }}
+          DECISION: ${{ needs.budget.outputs.decision }}
+          USED: ${{ needs.budget.outputs.used }}
+          AGENT_RESULT: ${{ needs.agent.result }}
+          AGENT_REASON: ${{ needs.agent.outputs.reason }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          case "$DECISION/$AGENT_RESULT" in
+            allowed/success) reason=completed ;;
+            allowed/cancelled) reason=${AGENT_REASON:-cancelled} ;;
+            allowed/*) reason=${AGENT_REASON:-infra} ;;
+            limit_exhausted/* | fork/*) reason=$DECISION ;;
+            *) reason=infra ;;
+          esac
+
+          case "$reason" in
+            completed) text="агент закончил работу." ;;
+            limit_exhausted) text="лимит запусков на этот PR исчерпан ($AGENT_PR_LIMIT), модель не вызывалась." ;;
+            fork) text="агент не работает с PR из форков, модель не вызывалась." ;;
+            timeout) text="агент не уложился в отведённое время." ;;
+            cancelled) text="запуск отменён." ;;
+            partial_rerun) text="повторено только упавшее задание, лимит не пересчитан, модель не вызывалась. Используйте Re-run all jobs." ;;
+            infra) text="сбой подготовки: настройки, ключ или установка инструментов." ;;
+            *) text="агент завершился с ошибкой." ;;
+          esac
+
+          sha=$DEFAULT_SHA
+          if [ "$IS_PR" = true ]; then
+            sha=$(gh pr view "$NUMBER" --json headRefOid --jq .headRefOid)
+          fi
+
+          {
+            echo "**Статус агента: \`$reason\`** — $text"
+            echo
+            echo "- SHA: \`$sha\`"
+            if [ -n "$USED" ]; then echo "- Запрос к агенту в этом PR: $USED, лимит $AGENT_PR_LIMIT"; fi
+            echo "- Логи: $RUN_URL"
+            if [ "$reason" != completed ]; then
+              echo
+              echo "Нужен человек: следующее действие выбирает он."
+            fi
+          } > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$reason" != completed ]; then
+            gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/report.md"
+          fi
