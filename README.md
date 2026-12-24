@@ -180,9 +180,48 @@ docker run --rm -e PORT=8080 -p 8080:8080 call-calendar
 
 Проверяется сборка `main`, а не адрес на Render: там работает версия первого проекта, и исправленные здесь находки оставались бы в отчёте. На задание даётся 25 минут, аудиты не идут параллельно. Доступ: чтение кода и запись в issue. Отчёты лежат в `audit-report/`, каталог в `.gitignore`.
 
+### Примеры работы
+
+| Что | Где посмотреть |
+| --- | --- |
+| Ответ агента в issue | [#2](https://github.com/vasiliy112112/ai-for-developers-project-387/issues/2), [прогон](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51467299130) |
+| Обращение, разбор, вопросы и согласование человеком | [#3](https://github.com/vasiliy112112/ai-for-developers-project-387/issues/3) |
+| Спецификация и тикеты | [#4](https://github.com/vasiliy112112/ai-for-developers-project-387/issues/4), [#5](https://github.com/vasiliy112112/ai-for-developers-project-387/issues/5), [#6](https://github.com/vasiliy112112/ai-for-developers-project-387/issues/6) |
+| Реализация через `implement-spec`, оба вида замечаний и правки агента | [PR #11](https://github.com/vasiliy112112/ai-for-developers-project-387/pull/11), [прогон](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51485040478) |
+| Тесты падают без нового поведения | [прогон первого коммита PR #11](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51485473748) |
+| Браузерная проверка последнего коммита PR #11 | [прогон с артефактом](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51492720479) |
+| Отказ по пределу запусков | [прогон](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51491948856) |
+| Автотриаж: разобранное обращение и пропущенный тикет | [#8](https://github.com/vasiliy112112/ai-for-developers-project-387/issues/8), [прогон с пропуском](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51474578184) |
+| Аудит: создание задач и повтор без дублей | [первый прогон](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51498719318), [второй](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51499124647), [журнал #18](https://github.com/vasiliy112112/ai-for-developers-project-387/issues/18) |
+| Release-PR | [#13](https://github.com/vasiliy112112/ai-for-developers-project-387/pull/13) |
+
 ### Отличия от примера курса
 
 Скиллы не скачиваются на раннер: OpenCode находит их в `.claude/skills` этого репозитория, поэтому версия всегда та же, что в коде. Node 24 не ставится: OpenCode CLI — самостоятельный бинарный файл, а приложению нужен Node 22.
+
+## Выводы о работе агента
+
+Воркфлоу и настройки готовил локальный агент, решения принимал и PR мержил я.
+
+**Что агент сделал лучше, чем ожидалось**
+
+1. Сам нашёл неочевидную ошибку: форма и сервер по-разному считали длину темы с эмодзи.
+2. Редко додумывал за меня.
+
+**Где без человека он бы не справился**
+
+1. Ревьюер не знает, когда остановиться: после `U+0085` нашёл ещё два редких символа, которые кастомер вряд ли введёт.
+2. Решения о продукте: обязательна ли тема, отклонять ли перевод строки, что выносить в отдельную задачу.
+3. Ревьюер ошибается уверенно.
+
+**Что пришлось поменять в настройках**
+
+1. Модель ревью: DeepSeek дважды не уложился в 14 минут и упал по тайм-ауту ([первый прогон](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51476207051), [второй](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51478972052)), `gpt-6.2-sol` справился [за полторы](https://github.com/vasiliy112112/ai-for-developers-project-387/actions/runs/51482156570).
+2. Лимит запусков: [ревью нашло](https://github.com/vasiliy112112/ai-for-developers-project-387/pull/10), что его можно обойти повтором упавшего задания.
+
+**Стал бы я использовать такой процесс в работе**
+
+Да, но с ограничениями: доверять мерж только человеку, устанавливать лимиты запусков.
 
 ## Хостинг
 
