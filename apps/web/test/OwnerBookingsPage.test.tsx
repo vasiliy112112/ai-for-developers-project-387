@@ -41,6 +41,37 @@ describe("Owner sees upcoming meetings (UI → SDK → real API)", () => {
     expect(screen.getByText(/по московскому времени \(Europe\/Moscow\)/)).toBeDefined();
   });
 
+  it("shows the conversation topic on its own line under the guest, only when given", async () => {
+    const store = createStore();
+    store.addEventType({ id: "long", title: "Разбор", description: "", durationMinutes: 60 });
+    store.tryAddBooking({
+      eventTypeId: "long",
+      guestName: "Борис",
+      guestEmail: "boris@example.test",
+      start: Date.parse("2026-12-25T10:00:00+03:00"),
+      end: Date.parse("2026-12-25T11:00:00+03:00"),
+    });
+    store.tryAddBooking({
+      eventTypeId: "long",
+      guestName: "Анна",
+      guestEmail: "anna@example.test",
+      topic: "Обсудить <b>проект</b>",
+      start: Date.parse("2026-12-24T10:00:00+03:00"),
+      end: Date.parse("2026-12-24T11:00:00+03:00"),
+    });
+    await useRealApi({ store, now: () => NOW });
+
+    renderApp("/owner/bookings");
+
+    const list = await screen.findByRole("list", { name: "Предстоящие встречи" });
+    const [withTopic, withoutTopic] = within(list).getAllByRole("listitem");
+    const topic = within(withTopic!).getByText("Тема разговора: Обсудить <b>проект</b>");
+    const guest = within(withTopic!).getByRole("link", { name: "anna@example.test" });
+    expect(guest.parentElement?.nextElementSibling).toBe(topic);
+    expect(withoutTopic?.textContent).toContain("Борис");
+    expect(withoutTopic?.textContent).not.toContain("Тема разговора");
+  });
+
   it("explains when there are no upcoming meetings", async () => {
     await useRealApi({ now: () => NOW });
 
