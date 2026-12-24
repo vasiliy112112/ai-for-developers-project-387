@@ -14,6 +14,7 @@ import {
 } from "@mantine/core";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { trimTopic } from "../../../api/src/domain/topic";
 import {
   createBooking,
   getBookingWindow,
@@ -139,6 +140,7 @@ function BookingCalendar({ eventType, window }: { eventType: EventType; window: 
 interface GuestForm {
   guestName: string;
   guestEmail: string;
+  topic: string;
 }
 
 type GuestErrors = Partial<Record<keyof GuestForm, string>>;
@@ -154,6 +156,8 @@ function validateGuest(form: GuestForm): GuestErrors {
   if (email === "") errors.guestEmail = "Укажите email.";
   else if (email.length > 254 || !EMAIL_PATTERN.test(email))
     errors.guestEmail = "Укажите email в формате name@example.com.";
+  // Code points, not UTF-16 units: the server schema counts the topic this way.
+  if ([...trimTopic(form.topic)].length > 120) errors.topic = "Не длиннее 120 символов.";
   return errors;
 }
 
@@ -174,7 +178,7 @@ function DaySlots({
   );
   const query = useApiQuery(load);
   const [selected, setSelected] = useState<Slot | null>(null);
-  const [form, setForm] = useState<GuestForm>({ guestName: "", guestEmail: "" });
+  const [form, setForm] = useState<GuestForm>({ guestName: "", guestEmail: "", topic: "" });
   const [errors, setErrors] = useState<GuestErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -193,6 +197,7 @@ function DaySlots({
     if (Object.keys(fieldErrors).length > 0) return;
 
     setSubmitting(true);
+    const topic = trimTopic(form.topic);
     try {
       const booking = await unwrap(
         createBooking({
@@ -201,6 +206,7 @@ function DaySlots({
             startAt: selected.startAt,
             guestName: form.guestName.trim(),
             guestEmail: form.guestEmail.trim(),
+            ...(topic === "" ? {} : { topic }),
           },
         }),
       );
@@ -283,6 +289,13 @@ function DaySlots({
                         onChange={(event) => update("guestEmail", event.currentTarget.value)}
                         error={errors.guestEmail}
                       />
+                      <TextInput
+                        label="Тема разговора"
+                        description="Необязательно, до 120 символов"
+                        value={form.topic}
+                        onChange={(event) => update("topic", event.currentTarget.value)}
+                        error={errors.topic}
+                      />
                       <Group>
                         <Button type="submit" loading={submitting}>
                           Записаться
@@ -322,6 +335,16 @@ function Confirmation({ booking, timeZone }: { booking: Booking; timeZone: strin
         <Text component="dd" m={0}>
           {booking.guestName}, {booking.guestEmail}
         </Text>
+        {booking.topic !== undefined && (
+          <>
+            <Text component="dt" fw={600} mt="xs">
+              Тема разговора
+            </Text>
+            <Text component="dd" m={0} style={{ overflowWrap: "anywhere" }}>
+              {booking.topic}
+            </Text>
+          </>
+        )}
       </Stack>
       <Group>
         <Anchor component={Link} to="/book">

@@ -45,6 +45,11 @@ export function OwnerBookingsPage() {
                             {booking.guestEmail}
                           </Anchor>
                         </Text>
+                        {booking.topic !== undefined && (
+                          <Text style={{ overflowWrap: "anywhere" }}>
+                            Тема разговора: {booking.topic}
+                          </Text>
+                        )}
                       </Stack>
                       <Badge variant="light">{booking.eventTypeTitle}</Badge>
                     </Group>

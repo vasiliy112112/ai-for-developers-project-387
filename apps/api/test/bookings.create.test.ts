@@ -14,6 +14,10 @@ describe("POST /api/bookings", () => {
   let store: Store;
   const book = (eventTypeId: string, time: string, extra: Record<string, unknown> = {}) =>
     postJson(`${server.baseUrl}${PATH}`, { eventTypeId, startAt: day(time), ...guest, ...extra });
+  const listItems = async () => {
+    const response = await fetch(`${server.baseUrl}${PATH}`);
+    return ((await expectMatchesContract(response, "get", PATH)) as { items: object[] }).items;
+  };
 
   beforeEach(async () => {
     store = storeWithTypes();
@@ -68,6 +72,119 @@ describe("POST /api/bookings", () => {
     expect(await response.json()).toMatchObject({
       guestName: name,
       guestEmail: "anna@example.test",
+    });
+  });
+
+  describe("conversation topic", () => {
+    it("trims the topic and returns it on creation and in the upcoming list", async () => {
+      const response = await book("short", "10:00", { topic: "  Обсудить проект  " });
+
+      expect(response.status).toBe(201);
+      expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({
+        topic: "Обсудить проект",
+      });
+      expect(await listItems()).toEqual([expect.objectContaining({ topic: "Обсудить проект" })]);
+    });
+
+    it("accepts a topic of 120 characters after trimming", async () => {
+      const topic = "т".repeat(120);
+
+      const response = await book("short", "10:00", { topic: `  ${topic}  ` });
+
+      expect(response.status).toBe(201);
+      expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({ topic });
+    });
+
+    it.each([
+      ["no topic field", {}],
+      ["an empty topic", { topic: "" }],
+      ["a blank topic", { topic: "   " }],
+      ["a topic of a single next line", { topic: "\u0085" }],
+    ])("books with %s and omits the topic from responses", async (_name, extra) => {
+      const response = await book("short", "10:00", extra);
+
+      expect(response.status).toBe(201);
+      expect(await expectMatchesContract(response, "post", PATH)).not.toHaveProperty("topic");
+      const items = await listItems();
+      expect(items).toHaveLength(1);
+      expect(items[0]).not.toHaveProperty("topic");
+    });
+
+    it("rejects a topic longer than 120 characters with 400 naming the field", async () => {
+      const response = await book("short", "10:00", { topic: ` ${"т".repeat(121)} ` });
+
+      expect(response.status).toBe(400);
+      expect(await expectMatchesContract(response, "post", PATH)).toEqual({
+        code: "VALIDATION_ERROR",
+        message: "Поле «Тема разговора»: не длиннее 120 символов.",
+      });
+      expect(await listItems()).toEqual([]);
+    });
+
+    const lineBreaks: [string, string][] = [
+      ["a line feed", "\n"],
+      ["a carriage return", "\r"],
+      ["a CRLF pair", "\r\n"],
+      ["a vertical tab", "\u000B"],
+      ["a form feed", "\u000C"],
+      ["a next line", "\u0085"],
+      ["a line separator", "\u2028"],
+      ["a paragraph separator", "\u2029"],
+    ];
+
+    it.each(lineBreaks)(
+      "rejects a topic with %s inside with 400 naming the field",
+      async (_name, lineBreak) => {
+        const response = await book("short", "10:00", { topic: `Обсудить${lineBreak}проект` });
+
+        expect(response.status).toBe(400);
+        expect(await expectMatchesContract(response, "post", PATH)).toEqual({
+          code: "VALIDATION_ERROR",
+          message: "Поле «Тема разговора»: должна быть одной строкой, без переводов строки.",
+        });
+        expect(await listItems()).toEqual([]);
+      },
+    );
+
+    it.each(lineBreaks)("trims %s on both sides of the topic", async (_name, lineBreak) => {
+      const response = await book("short", "10:00", {
+        topic: `${lineBreak}Обсудить проект${lineBreak}`,
+      });
+
+      expect(response.status).toBe(201);
+      expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({
+        topic: "Обсудить проект",
+      });
+    });
+
+    it("trims line breaks around the topic like spaces", async () => {
+      const response = await book("short", "10:00", { topic: "\r\n Обсудить проект \n" });
+
+      expect(response.status).toBe(201);
+      expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({
+        topic: "Обсудить проект",
+      });
+    });
+
+    it("trims next lines around the topic like other line breaks", async () => {
+      const response = await book("short", "10:00", { topic: "\u0085 Обсудить проект \u0085" });
+
+      expect(response.status).toBe(201);
+      expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({
+        topic: "Обсудить проект",
+      });
+    });
+
+    it("rejects a conflicting time with a topic and does not keep the rejected topic", async () => {
+      expect((await book("long", "10:00", { topic: "Первая тема" })).status).toBe(201);
+
+      const response = await book("short", "10:30", { topic: "Вторая тема" });
+
+      expect(response.status).toBe(409);
+      expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({
+        code: "SLOT_CONFLICT",
+      });
+      expect(await listItems()).toEqual([expect.objectContaining({ topic: "Первая тема" })]);
     });
   });
 

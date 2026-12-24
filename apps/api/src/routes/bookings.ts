@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { formatInZone, minutesToMs, startProblem } from "../domain/schedule.js";
+import { hasLineBreak, trimTopic } from "../domain/topic.js";
 import { ApiHttpError } from "../errors.js";
 import type { RouteHandlers } from "../generated/fastify.gen.js";
 import type { Booking } from "../generated/index.js";
@@ -12,7 +13,15 @@ const bookingLabels = {
   startAt: "Начало встречи",
   guestName: "Имя",
   guestEmail: "Email",
+  topic: "Тема разговора",
 };
+
+/** Trimmed before validation, so the length limit applies to the trimmed topic. */
+function trimBodyTopic(body: unknown): unknown {
+  if (typeof body !== "object" || body === null || !("topic" in body)) return body;
+  const { topic } = body;
+  return typeof topic === "string" ? { ...body, topic: trimTopic(topic) } : body;
+}
 
 /** Public representation: times in the owner's zone, type title joined (decision 05). */
 function toBooking(stored: StoredBooking, store: Store): Booking {
@@ -22,6 +31,7 @@ function toBooking(stored: StoredBooking, store: Store): Booking {
     eventTypeTitle: store.findEventType(stored.eventTypeId)?.title ?? stored.eventTypeId,
     guestName: stored.guestName,
     guestEmail: stored.guestEmail,
+    ...(stored.topic === undefined ? {} : { topic: stored.topic }),
     startAt: formatInZone(stored.start),
     endAt: formatInZone(stored.end),
   };
@@ -29,10 +39,15 @@ function toBooking(stored: StoredBooking, store: Store): Booking {
 
 export function registerBookingRoutes(app: FastifyInstance, store: Store, now: () => number): void {
   const createBooking: RouteHandlers["createBooking"] = async (request, reply) => {
-    const input = parseInput(zCreateBookingBody, request.body, bookingLabels, [
-      "guestName",
-      "guestEmail",
-    ]);
+    const body = trimBodyTopic(request.body);
+    const input = parseInput(zCreateBookingBody, body, bookingLabels, ["guestName", "guestEmail"]);
+    // Checked after trimming: line breaks around the topic are dropped like spaces.
+    if (input.topic !== undefined && hasLineBreak(input.topic)) {
+      throw new ApiHttpError(
+        "VALIDATION_ERROR",
+        `Поле «${bookingLabels.topic}»: должна быть одной строкой, без переводов строки.`,
+      );
+    }
     const eventType = store.findEventType(input.eventTypeId);
     if (eventType === undefined) {
       throw new ApiHttpError("NOT_FOUND", "Такого типа встречи нет.");
@@ -46,6 +61,8 @@ export function registerBookingRoutes(app: FastifyInstance, store: Store, now: (
       eventTypeId: eventType.id,
       guestName: input.guestName,
       guestEmail: input.guestEmail,
+      // An empty topic after trimming means there is no topic.
+      ...(input.topic ? { topic: input.topic } : {}),
       start,
       end: start + minutesToMs(eventType.durationMinutes),
     });

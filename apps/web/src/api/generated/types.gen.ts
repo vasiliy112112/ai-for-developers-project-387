@@ -27,6 +27,10 @@ export type Booking = {
     eventTypeTitle: string;
     guestName: string;
     guestEmail: string;
+    /**
+     * Тема разговора; поля нет, если гость её не указал.
+     */
+    topic?: string;
     startAt: string;
     endAt: string;
 };
@@ -55,6 +59,10 @@ export type CreateBookingRequest = {
     startAt: string;
     guestName: string;
     guestEmail: string;
+    /**
+     * Тема разговора, одна строка. Пробелы и переводы строк по краям обрезаются; перевод строки внутри отклоняется. Пустая строка означает, что темы нет.
+     */
+    topic?: string;
 };
 
 /**

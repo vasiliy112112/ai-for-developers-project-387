@@ -116,6 +116,10 @@ model CreateBookingRequest {
   @format("email")
   @maxLength(254)
   guestEmail: string;
+
+  /** Тема разговора, одна строка. Пробелы и переводы строк по краям обрезаются; перевод строки внутри отклоняется. Пустая строка означает, что темы нет. */
+  @maxLength(120)
+  topic?: string;
 }
 
 /** Бронирование слота гостем. */
@@ -128,6 +132,11 @@ model Booking {
 
   guestName: string;
   guestEmail: string;
+
+  /** Тема разговора; поля нет, если гость её не указал. */
+  @maxLength(120)
+  topic?: string;
+
   startAt: offsetDateTime;
   endAt: offsetDateTime;
 }

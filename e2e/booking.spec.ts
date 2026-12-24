@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // The server clock is frozen at 2026-12-23 12:00 Moscow time (playwright.config.ts),
@@ -27,7 +28,18 @@ async function fillGuest(page: Page, name: string, email: string) {
   await page.getByRole("textbox", { name: "Email" }).fill(email);
 }
 
-test("owner creates types, guest books a slot, owner sees the meeting", async ({ page }) => {
+/** The text itself, not only its box, ends before the right edge of the screen. */
+async function expectInsideScreen(text: Locator) {
+  await expect(text).toBeVisible();
+  const overflow = await text.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().right - document.documentElement.clientWidth;
+  });
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test("owner creates types, guest books with a topic, owner sees the meeting", async ({ page }) => {
   const suffix = unique();
   const long = `Разбор ${suffix}`;
   const short = `Знакомство ${suffix}`;
@@ -57,10 +69,12 @@ test("owner creates types, guest books a slot, owner sees the meeting", async ({
 
   const guest = `Гость ${suffix}`;
   await fillGuest(page, guest, `guest-${suffix}@example.test`);
+  await page.getByRole("textbox", { name: "Тема разговора" }).fill(`Обсудить проект ${suffix}`);
   await page.getByRole("button", { name: "Записаться" }).click();
 
   await expect(page.getByText("Запись подтверждена")).toBeVisible();
   await expect(page.getByText("пятница, 25 декабря 2026 г., 10:00–11:00")).toBeVisible();
+  await expect(page.getByText(`Обсудить проект ${suffix}`, { exact: true })).toBeVisible();
 
   await page
     .getByRole("navigation", { name: "Владельцу" })
@@ -73,6 +87,9 @@ test("owner creates types, guest books a slot, owner sees the meeting", async ({
   await expect(meeting).toContainText("пятница, 25 декабря 2026 г., 10:00–11:00");
   await expect(meeting).toContainText(long);
   await expect(meeting).toContainText(`guest-${suffix}@example.test`);
+  await expect(
+    meeting.getByText(`Тема разговора: Обсудить проект ${suffix}`, { exact: true }),
+  ).toBeVisible();
 
   // The booked hour is no longer offered for the other type on that day.
   await page.goto(`/book/intro-${suffix}?date=2026-12-25`);
@@ -117,6 +134,48 @@ test("a stale selected slot is rejected with a clear conflict and fresh slots", 
   await expect(page.getByRole("textbox", { name: "Имя" })).toHaveValue(`Анна ${suffix}`);
   await page.getByRole("button", { name: "Записаться" }).click();
   await expect(page.getByText("Запись подтверждена")).toBeVisible();
+});
+
+test("a booking without a topic shows no topic line to the guest or the owner", async ({
+  page,
+}) => {
+  const suffix = unique();
+  await createEventType(page, `plain-${suffix}`, `Без темы ${suffix}`, 30);
+
+  await page.goto(`/book/plain-${suffix}?date=2026-12-29`);
+  await choose(page.getByRole("radiogroup", { name: /Свободное время/ }), "09:00");
+  const guest = `Гость ${suffix}`;
+  await fillGuest(page, guest, `plain-${suffix}@example.test`);
+  await page.getByRole("button", { name: "Записаться" }).click();
+
+  await expect(page.getByText("Запись подтверждена")).toBeVisible();
+  await expect(page.getByText("Тема разговора")).toHaveCount(0);
+
+  await page.goto("/owner/bookings");
+  const meeting = page
+    .getByRole("list", { name: "Предстоящие встречи" })
+    .getByRole("listitem")
+    .filter({ hasText: guest });
+  await expect(meeting).toContainText(`plain-${suffix}@example.test`);
+  await expect(meeting).not.toContainText("Тема разговора");
+});
+
+test("a long topic without spaces stays readable on a narrow screen", async ({ page }) => {
+  const suffix = unique();
+  await createEventType(page, `narrow-${suffix}`, `Узкий экран ${suffix}`, 30);
+  await page.setViewportSize({ width: 375, height: 800 });
+  const topic = `https://example.test/${suffix}/`.padEnd(120, "x");
+
+  await page.goto(`/book/narrow-${suffix}?date=2026-12-30`);
+  await choose(page.getByRole("radiogroup", { name: /Свободное время/ }), "09:00");
+  await fillGuest(page, `Гость ${suffix}`, `narrow-${suffix}@example.test`);
+  await page.getByRole("textbox", { name: "Тема разговора" }).fill(topic);
+  await page.getByRole("button", { name: "Записаться" }).click();
+  await expect(page.getByText("Запись подтверждена")).toBeVisible();
+  await expectInsideScreen(page.getByText(topic, { exact: true }));
+
+  await page.goto("/owner/bookings");
+  await expectInsideScreen(page.getByText(`Тема разговора: ${topic}`, { exact: true }));
 });
 
 for (const [path, heading] of [
