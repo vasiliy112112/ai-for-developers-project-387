@@ -8,6 +8,7 @@ coverage/
 test-results
 playwright-report
 browser-evidence
+audit-report
 .worktrees/
 .tsbuild/
 # Local MCP config may hold credentials; the template is .mcp.json.example.
