@@ -146,6 +146,9 @@ type GuestErrors = Partial<Record<keyof GuestForm, string>>;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Like the server: NEL (U+0085) is a line break, so it is trimmed around the topic. */
+const trimTopic = (topic: string) => topic.replaceAll("\u0085", "\n").trim();
+
 function validateGuest(form: GuestForm): GuestErrors {
   const errors: GuestErrors = {};
   const name = form.guestName.trim();
@@ -156,7 +159,7 @@ function validateGuest(form: GuestForm): GuestErrors {
   else if (email.length > 254 || !EMAIL_PATTERN.test(email))
     errors.guestEmail = "Укажите email в формате name@example.com.";
   // Code points, not UTF-16 units: the server schema counts the topic this way.
-  if ([...form.topic.trim()].length > 120) errors.topic = "Не длиннее 120 символов.";
+  if ([...trimTopic(form.topic)].length > 120) errors.topic = "Не длиннее 120 символов.";
   return errors;
 }
 
@@ -196,7 +199,7 @@ function DaySlots({
     if (Object.keys(fieldErrors).length > 0) return;
 
     setSubmitting(true);
-    const topic = form.topic.trim();
+    const topic = trimTopic(form.topic);
     try {
       const booking = await unwrap(
         createBooking({

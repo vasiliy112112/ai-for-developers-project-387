@@ -17,6 +17,13 @@ const bookingLabels = {
 
 const LINE_BREAK = /[\r\n\u2028\u2029]/;
 
+/** NEL (U+0085) is a line break too, but `trim()` does not know it: read it as LF. */
+function normalizeNextLine(body: unknown): unknown {
+  if (typeof body !== "object" || body === null || !("topic" in body)) return body;
+  const { topic } = body;
+  return typeof topic === "string" ? { ...body, topic: topic.replaceAll("\u0085", "\n") } : body;
+}
+
 /** Public representation: times in the owner's zone, type title joined (decision 05). */
 function toBooking(stored: StoredBooking, store: Store): Booking {
   return {
@@ -33,7 +40,8 @@ function toBooking(stored: StoredBooking, store: Store): Booking {
 
 export function registerBookingRoutes(app: FastifyInstance, store: Store, now: () => number): void {
   const createBooking: RouteHandlers["createBooking"] = async (request, reply) => {
-    const input = parseInput(zCreateBookingBody, request.body, bookingLabels, [
+    const body = normalizeNextLine(request.body);
+    const input = parseInput(zCreateBookingBody, body, bookingLabels, [
       "guestName",
       "guestEmail",
       "topic",
