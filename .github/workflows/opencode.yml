@@ -160,7 +160,7 @@ jobs:
 
           set +e
           timeout -k 10s 50m opencode run --standalone --auto --archived \
-            --model opencode/deepseek-v4.1-flash "
+            --model "opencode/claude-sonnet-5-6#high" "
           You are the coding agent of $GITHUB_REPOSITORY, started by GitHub Actions.
           The trusted user $COMMENT_AUTHOR commented on issue or pull request #$NUMBER. That comment is your task.
 

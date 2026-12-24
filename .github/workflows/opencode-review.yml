@@ -84,8 +84,9 @@ jobs:
         run: |
           set -euo pipefail
           criteria=$(cat "$RUNNER_TEMP/criteria.md")
+          # Not the model of the coding agent: a different one is less likely to miss the same mistakes.
           timeout -k 10s 18m opencode run --standalone --archived --agent plan --format json \
-            --model "opencode/deepseek-v4.1-flash#low" "
+            --model "opencode/gpt-6.2-sol#medium" "
           Review pull request #$NUMBER in $GITHUB_REPOSITORY at commit $HEAD_SHA. You did not write this code.
 
           How to work:
