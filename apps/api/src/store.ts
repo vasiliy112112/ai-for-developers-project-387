@@ -6,6 +6,7 @@ export interface StoredBooking extends Interval {
   eventTypeId: string;
   guestName: string;
   guestEmail: string;
+  topic?: string;
 }
 
 type NewBooking = Omit<StoredBooking, "id">;

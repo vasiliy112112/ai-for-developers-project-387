@@ -12,6 +12,7 @@ const bookingLabels = {
   startAt: "Начало встречи",
   guestName: "Имя",
   guestEmail: "Email",
+  topic: "Тема разговора",
 };
 
 /** Public representation: times in the owner's zone, type title joined (decision 05). */
@@ -22,6 +23,7 @@ function toBooking(stored: StoredBooking, store: Store): Booking {
     eventTypeTitle: store.findEventType(stored.eventTypeId)?.title ?? stored.eventTypeId,
     guestName: stored.guestName,
     guestEmail: stored.guestEmail,
+    ...(stored.topic === undefined ? {} : { topic: stored.topic }),
     startAt: formatInZone(stored.start),
     endAt: formatInZone(stored.end),
   };
@@ -32,6 +34,7 @@ export function registerBookingRoutes(app: FastifyInstance, store: Store, now: (
     const input = parseInput(zCreateBookingBody, request.body, bookingLabels, [
       "guestName",
       "guestEmail",
+      "topic",
     ]);
     const eventType = store.findEventType(input.eventTypeId);
     if (eventType === undefined) {
@@ -46,6 +49,8 @@ export function registerBookingRoutes(app: FastifyInstance, store: Store, now: (
       eventTypeId: eventType.id,
       guestName: input.guestName,
       guestEmail: input.guestEmail,
+      // An empty topic after trimming means there is no topic.
+      ...(input.topic ? { topic: input.topic } : {}),
       start,
       end: start + minutesToMs(eventType.durationMinutes),
     });
