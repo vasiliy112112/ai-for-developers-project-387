@@ -99,6 +99,7 @@ describe("POST /api/bookings", () => {
       ["no topic field", {}],
       ["an empty topic", { topic: "" }],
       ["a blank topic", { topic: "   " }],
+      ["a topic of a single next line", { topic: "\u0085" }],
     ])("books with %s and omits the topic from responses", async (_name, extra) => {
       const response = await book("short", "10:00", extra);
 
@@ -124,6 +125,7 @@ describe("POST /api/bookings", () => {
       ["a line feed", "\n"],
       ["a carriage return", "\r"],
       ["a CRLF pair", "\r\n"],
+      ["a next line", "\u0085"],
       ["a line separator", "\u2028"],
       ["a paragraph separator", "\u2029"],
     ])("rejects a topic with %s inside with 400 naming the field", async (_name, lineBreak) => {
@@ -139,6 +141,15 @@ describe("POST /api/bookings", () => {
 
     it("trims line breaks around the topic like spaces", async () => {
       const response = await book("short", "10:00", { topic: "\r\n Обсудить проект \n" });
+
+      expect(response.status).toBe(201);
+      expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({
+        topic: "Обсудить проект",
+      });
+    });
+
+    it("trims next lines around the topic like other line breaks", async () => {
+      const response = await book("short", "10:00", { topic: "\u0085 Обсудить проект \u0085" });
 
       expect(response.status).toBe(201);
       expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({

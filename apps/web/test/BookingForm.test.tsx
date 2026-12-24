@@ -102,6 +102,21 @@ describe("Guest books a slot (UI → SDK → real API)", () => {
     expect(store.listBookings()[0]?.topic).toBe(characters);
   });
 
+  it("does not count next lines around the topic towards the limit", async () => {
+    const store = storeWithTypes();
+    await useRealApi({ store, now: fixedClock });
+    const { user } = renderApp("/book/short?date=2026-12-24");
+    const characters = "т".repeat(120);
+
+    await chooseSlotAndFillGuest(user, "09:00");
+    await user.click(screen.getByRole("textbox", { name: "Тема разговора" }));
+    await user.paste(`\u0085${characters}\u0085`);
+    await user.click(screen.getByRole("button", { name: "Записаться" }));
+
+    expect(await screen.findByText("Запись подтверждена")).toBeDefined();
+    expect(store.listBookings()[0]?.topic).toBe(characters);
+  });
+
   it("shows a field error for a topic over 120 characters without calling the API", async () => {
     const store = storeWithTypes();
     await useRealApi({ store, now: fixedClock });
