@@ -43,6 +43,20 @@ describe("Guest books a slot (UI → SDK → real API)", () => {
     expect(store.listBookings()).toHaveLength(1);
   });
 
+  it("hints that the conversation topic is optional and limited", async () => {
+    await useRealApi({ store: storeWithTypes(), now: fixedClock });
+    const { user } = renderApp("/book/long?date=2026-12-24");
+
+    await chooseSlot(user, "10:00");
+
+    expect(
+      screen.getByRole("textbox", {
+        name: "Тема разговора",
+        description: "Необязательно, до 120 символов",
+      }),
+    ).toBeDefined();
+  });
+
   it("sends the trimmed conversation topic and shows it on the confirmation", async () => {
     const store = storeWithTypes();
     await useRealApi({ store, now: fixedClock });

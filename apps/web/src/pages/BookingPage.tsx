@@ -290,6 +290,7 @@ function DaySlots({
                       />
                       <TextInput
                         label="Тема разговора"
+                        description="Необязательно, до 120 символов"
                         value={form.topic}
                         onChange={(event) => update("topic", event.currentTarget.value)}
                         error={errors.topic}
