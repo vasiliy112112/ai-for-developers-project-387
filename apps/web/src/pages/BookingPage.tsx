@@ -14,6 +14,7 @@ import {
 } from "@mantine/core";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { trimTopic } from "../../../api/src/domain/topic";
 import {
   createBooking,
   getBookingWindow,
@@ -145,9 +146,6 @@ interface GuestForm {
 type GuestErrors = Partial<Record<keyof GuestForm, string>>;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** Like the server: NEL (U+0085) is a line break, so it is trimmed around the topic. */
-const trimTopic = (topic: string) => topic.replaceAll("\u0085", "\n").trim();
 
 function validateGuest(form: GuestForm): GuestErrors {
   const errors: GuestErrors = {};

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { formatInZone, minutesToMs, startProblem } from "../domain/schedule.js";
+import { hasLineBreak, trimTopic } from "../domain/topic.js";
 import { ApiHttpError } from "../errors.js";
 import type { RouteHandlers } from "../generated/fastify.gen.js";
 import type { Booking } from "../generated/index.js";
@@ -15,13 +16,11 @@ const bookingLabels = {
   topic: "Тема разговора",
 };
 
-const LINE_BREAK = /[\r\n\u2028\u2029]/;
-
-/** NEL (U+0085) is a line break too, but `trim()` does not know it: read it as LF. */
-function normalizeNextLine(body: unknown): unknown {
+/** Trimmed before validation, so the length limit applies to the trimmed topic. */
+function trimBodyTopic(body: unknown): unknown {
   if (typeof body !== "object" || body === null || !("topic" in body)) return body;
   const { topic } = body;
-  return typeof topic === "string" ? { ...body, topic: topic.replaceAll("\u0085", "\n") } : body;
+  return typeof topic === "string" ? { ...body, topic: trimTopic(topic) } : body;
 }
 
 /** Public representation: times in the owner's zone, type title joined (decision 05). */
@@ -40,14 +39,10 @@ function toBooking(stored: StoredBooking, store: Store): Booking {
 
 export function registerBookingRoutes(app: FastifyInstance, store: Store, now: () => number): void {
   const createBooking: RouteHandlers["createBooking"] = async (request, reply) => {
-    const body = normalizeNextLine(request.body);
-    const input = parseInput(zCreateBookingBody, body, bookingLabels, [
-      "guestName",
-      "guestEmail",
-      "topic",
-    ]);
+    const body = trimBodyTopic(request.body);
+    const input = parseInput(zCreateBookingBody, body, bookingLabels, ["guestName", "guestEmail"]);
     // Checked after trimming: line breaks around the topic are dropped like spaces.
-    if (input.topic !== undefined && LINE_BREAK.test(input.topic)) {
+    if (input.topic !== undefined && hasLineBreak(input.topic)) {
       throw new ApiHttpError(
         "VALIDATION_ERROR",
         `Поле «${bookingLabels.topic}»: должна быть одной строкой, без переводов строки.`,
