@@ -90,7 +90,8 @@ jobs:
           Review pull request #$NUMBER in $GITHUB_REPOSITORY at commit $HEAD_SHA. You did not write this code.
 
           How to work:
-          - Read AGENTS.md, then the description and the diff with gh pr view $NUMBER and gh pr diff $NUMBER.
+          - Read AGENTS.md, then the description with gh pr view $NUMBER and the diff of exactly this commit with
+            git diff origin/$BASE_REF...$HEAD_SHA. The working tree is at the same commit.
           - Follow the links in the description with gh issue view: the request, the specification, the tickets and
             the approval by a person. Compare the change with the specification. If a link is missing or cannot be
             read, or the change goes beyond the approved scope, report that gap.

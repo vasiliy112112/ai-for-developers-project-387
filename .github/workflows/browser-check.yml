@@ -76,4 +76,6 @@ jobs:
           name: browser-check-${{ steps.commit.outputs.sha }}
           path: browser-evidence
           if-no-files-found: error
+          # A re-run replaces the evidence of the previous attempt for the same commit.
+          overwrite: true
           retention-days: 90
