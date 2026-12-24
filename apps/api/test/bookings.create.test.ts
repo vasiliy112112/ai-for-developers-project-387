@@ -121,22 +121,40 @@ describe("POST /api/bookings", () => {
       expect(await listItems()).toEqual([]);
     });
 
-    it.each([
+    const lineBreaks: [string, string][] = [
       ["a line feed", "\n"],
       ["a carriage return", "\r"],
       ["a CRLF pair", "\r\n"],
+      ["a vertical tab", "\u000B"],
+      ["a form feed", "\u000C"],
       ["a next line", "\u0085"],
       ["a line separator", "\u2028"],
       ["a paragraph separator", "\u2029"],
-    ])("rejects a topic with %s inside with 400 naming the field", async (_name, lineBreak) => {
-      const response = await book("short", "10:00", { topic: `Обсудить${lineBreak}проект` });
+    ];
 
-      expect(response.status).toBe(400);
-      expect(await expectMatchesContract(response, "post", PATH)).toEqual({
-        code: "VALIDATION_ERROR",
-        message: "Поле «Тема разговора»: должна быть одной строкой, без переводов строки.",
+    it.each(lineBreaks)(
+      "rejects a topic with %s inside with 400 naming the field",
+      async (_name, lineBreak) => {
+        const response = await book("short", "10:00", { topic: `Обсудить${lineBreak}проект` });
+
+        expect(response.status).toBe(400);
+        expect(await expectMatchesContract(response, "post", PATH)).toEqual({
+          code: "VALIDATION_ERROR",
+          message: "Поле «Тема разговора»: должна быть одной строкой, без переводов строки.",
+        });
+        expect(await listItems()).toEqual([]);
+      },
+    );
+
+    it.each(lineBreaks)("trims %s on both sides of the topic", async (_name, lineBreak) => {
+      const response = await book("short", "10:00", {
+        topic: `${lineBreak}Обсудить проект${lineBreak}`,
       });
-      expect(await listItems()).toEqual([]);
+
+      expect(response.status).toBe(201);
+      expect(await expectMatchesContract(response, "post", PATH)).toMatchObject({
+        topic: "Обсудить проект",
+      });
     });
 
     it("trims line breaks around the topic like spaces", async () => {
