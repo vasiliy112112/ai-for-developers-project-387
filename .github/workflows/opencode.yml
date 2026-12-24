@@ -50,6 +50,7 @@ jobs:
     outputs:
       decision: ${{ steps.pull_request.outputs.decision || steps.issue.outputs.decision }}
       used: ${{ steps.pull_request.outputs.used }}
+      attempt: ${{ github.run_attempt }}
     steps:
       - name: Admit a request from an issue
         id: issue
@@ -92,8 +93,20 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
-      reason: ${{ steps.agent.outputs.reason }}
+      reason: ${{ steps.fresh.outputs.reason || steps.agent.outputs.reason }}
     steps:
+      # "Re-run failed jobs" repeats this job with the old answer of the budget job.
+      - name: Check that the limit was counted for this attempt
+        id: fresh
+        env:
+          COUNTED_ATTEMPT: ${{ needs.budget.outputs.attempt }}
+        run: |
+          if [ "$COUNTED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "reason=partial_rerun" >> "$GITHUB_OUTPUT"
+            echo "::error::The limit was not counted again. Use Re-run all jobs."
+            exit 1
+          fi
+
       - name: Check that the secrets are set
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
@@ -243,6 +256,7 @@ jobs:
             fork) text="агент не работает с PR из форков, модель не вызывалась." ;;
             timeout) text="агент не уложился в отведённое время." ;;
             cancelled) text="запуск отменён." ;;
+            partial_rerun) text="повторено только упавшее задание, лимит не пересчитан, модель не вызывалась. Используйте Re-run all jobs." ;;
             infra) text="сбой подготовки: настройки, ключ или установка инструментов." ;;
             *) text="агент завершился с ошибкой." ;;
           esac

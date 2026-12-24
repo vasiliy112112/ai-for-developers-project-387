@@ -41,6 +41,7 @@ jobs:
       - run: npm ci
 
       - name: Run browser scenarios
+        id: scenarios
         env:
           # Traces and screenshots of passed tests too, see playwright.config.ts.
           BROWSER_EVIDENCE: "1"
@@ -51,15 +52,16 @@ jobs:
         if: always() && steps.commit.outputs.sha
         env:
           SHA: ${{ steps.commit.outputs.sha }}
+          OUTCOME: ${{ steps.scenarios.outcome }}
           NUMBER: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p browser-evidence
           test -f browser-evidence/results.json || echo '{}' > browser-evidence/results.json
-          jq --arg sha "$SHA" --argjson pr "$NUMBER" --arg run "$RUN_URL" '
+          jq --arg sha "$SHA" --argjson pr "$NUMBER" --arg run "$RUN_URL" --arg outcome "$OUTCOME" '
             [.. | objects | select(has("tests") and has("title")) | {title, passed: .ok}] as $scenarios
             | {sha: $sha, pullRequest: $pr, run: $run,
-               passed: (($scenarios | length) > 0 and all($scenarios[]; .passed)),
+               passed: ($outcome == "success" and ($scenarios | length) > 0 and all($scenarios[]; .passed)),
                scenarios: $scenarios}
           ' browser-evidence/results.json > browser-evidence/summary.json
           jq -r '
