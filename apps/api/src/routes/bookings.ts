@@ -15,6 +15,8 @@ const bookingLabels = {
   topic: "Тема разговора",
 };
 
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
+
 /** Public representation: times in the owner's zone, type title joined (decision 05). */
 function toBooking(stored: StoredBooking, store: Store): Booking {
   return {
@@ -36,6 +38,13 @@ export function registerBookingRoutes(app: FastifyInstance, store: Store, now: (
       "guestEmail",
       "topic",
     ]);
+    // Checked after trimming: line breaks around the topic are dropped like spaces.
+    if (input.topic !== undefined && LINE_BREAK.test(input.topic)) {
+      throw new ApiHttpError(
+        "VALIDATION_ERROR",
+        `Поле «${bookingLabels.topic}»: должна быть одной строкой, без переводов строки.`,
+      );
+    }
     const eventType = store.findEventType(input.eventTypeId);
     if (eventType === undefined) {
       throw new ApiHttpError("NOT_FOUND", "Такого типа встречи нет.");
