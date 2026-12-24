@@ -19,15 +19,19 @@ async function chooseSlot(user: ReturnType<typeof renderApp>["user"], time: stri
   await user.click(within(slots).getByRole("radio", { name: time }));
 }
 
+async function chooseSlotAndFillGuest(user: ReturnType<typeof renderApp>["user"], time: string) {
+  await chooseSlot(user, time);
+  await user.type(screen.getByRole("textbox", { name: /Имя/ }), "Анна");
+  await user.type(screen.getByRole("textbox", { name: /Email/ }), "anna@example.test");
+}
+
 describe("Guest books a slot (UI → SDK → real API)", () => {
   it("books the chosen slot and shows the confirmation", async () => {
     const store = storeWithTypes();
     await useRealApi({ store, now: fixedClock });
     const { user } = renderApp("/book/long?date=2026-12-24");
 
-    await chooseSlot(user, "10:00");
-    await user.type(screen.getByRole("textbox", { name: /Имя/ }), "Анна");
-    await user.type(screen.getByRole("textbox", { name: /Email/ }), "anna@example.test");
+    await chooseSlotAndFillGuest(user, "10:00");
     await user.click(screen.getByRole("button", { name: "Записаться" }));
 
     expect(await screen.findByText("Запись подтверждена")).toBeDefined();
@@ -44,9 +48,7 @@ describe("Guest books a slot (UI → SDK → real API)", () => {
     await useRealApi({ store, now: fixedClock });
     const { user } = renderApp("/book/long?date=2026-12-24");
 
-    await chooseSlot(user, "10:00");
-    await user.type(screen.getByRole("textbox", { name: /Имя/ }), "Анна");
-    await user.type(screen.getByRole("textbox", { name: /Email/ }), "anna@example.test");
+    await chooseSlotAndFillGuest(user, "10:00");
     await user.type(screen.getByRole("textbox", { name: "Тема разговора" }), "  Обсудить проект  ");
     await user.click(screen.getByRole("button", { name: "Записаться" }));
 
@@ -61,9 +63,7 @@ describe("Guest books a slot (UI → SDK → real API)", () => {
     await useRealApi({ store, now: fixedClock });
     const { user } = renderApp("/book/long?date=2026-12-24");
 
-    await chooseSlot(user, "10:00");
-    await user.type(screen.getByRole("textbox", { name: /Имя/ }), "Анна");
-    await user.type(screen.getByRole("textbox", { name: /Email/ }), "anna@example.test");
+    await chooseSlotAndFillGuest(user, "10:00");
     await user.type(screen.getByRole("textbox", { name: "Тема разговора" }), "   ");
     await user.click(screen.getByRole("button", { name: "Записаться" }));
 
@@ -73,14 +73,27 @@ describe("Guest books a slot (UI → SDK → real API)", () => {
     expect(store.listBookings()[0]).not.toHaveProperty("topic");
   });
 
+  it("books with a topic of exactly 120 characters after trimming", async () => {
+    const store = storeWithTypes();
+    await useRealApi({ store, now: fixedClock });
+    const { user } = renderApp("/book/short?date=2026-12-24");
+    const characters = "😀".repeat(120);
+
+    await chooseSlotAndFillGuest(user, "09:00");
+    await user.click(screen.getByRole("textbox", { name: "Тема разговора" }));
+    await user.paste(`  ${characters}  `);
+    await user.click(screen.getByRole("button", { name: "Записаться" }));
+
+    expect(await screen.findByText("Запись подтверждена")).toBeDefined();
+    expect(store.listBookings()[0]?.topic).toBe(characters);
+  });
+
   it("shows a field error for a topic over 120 characters without calling the API", async () => {
     const store = storeWithTypes();
     await useRealApi({ store, now: fixedClock });
     const { user } = renderApp("/book/short?date=2026-12-24");
 
-    await chooseSlot(user, "09:00");
-    await user.type(screen.getByRole("textbox", { name: /Имя/ }), "Анна");
-    await user.type(screen.getByRole("textbox", { name: /Email/ }), "anna@example.test");
+    await chooseSlotAndFillGuest(user, "09:00");
     const topic = screen.getByRole("textbox", { name: "Тема разговора" });
     await user.click(topic);
     await user.paste("т".repeat(121));
@@ -98,9 +111,7 @@ describe("Guest books a slot (UI → SDK → real API)", () => {
     await useRealApi({ store, now: fixedClock });
     const { user } = renderApp("/book/short?date=2026-12-24");
 
-    await chooseSlot(user, "10:30");
-    await user.type(screen.getByRole("textbox", { name: /Имя/ }), "Анна");
-    await user.type(screen.getByRole("textbox", { name: /Email/ }), "anna@example.test");
+    await chooseSlotAndFillGuest(user, "10:30");
     await user.type(screen.getByRole("textbox", { name: "Тема разговора" }), "Обсудить проект");
     store.tryAddBooking({
       eventTypeId: "long",
@@ -144,9 +155,7 @@ describe("Guest books a slot (UI → SDK → real API)", () => {
     await useRealApi({ store, now: fixedClock });
     const { user } = renderApp("/book/short?date=2026-12-24");
 
-    await chooseSlot(user, "10:30");
-    await user.type(screen.getByRole("textbox", { name: /Имя/ }), "Анна");
-    await user.type(screen.getByRole("textbox", { name: /Email/ }), "anna@example.test");
+    await chooseSlotAndFillGuest(user, "10:30");
     // Someone else books an overlapping 60-minute meeting of another type meanwhile.
     store.tryAddBooking({
       eventTypeId: "long",

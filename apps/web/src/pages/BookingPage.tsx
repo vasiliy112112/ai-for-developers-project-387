@@ -155,7 +155,8 @@ function validateGuest(form: GuestForm): GuestErrors {
   if (email === "") errors.guestEmail = "Укажите email.";
   else if (email.length > 254 || !EMAIL_PATTERN.test(email))
     errors.guestEmail = "Укажите email в формате name@example.com.";
-  if (form.topic.trim().length > 120) errors.topic = "Не длиннее 120 символов.";
+  // Code points, not UTF-16 units: the server schema counts the topic this way.
+  if ([...form.topic.trim()].length > 120) errors.topic = "Не длиннее 120 символов.";
   return errors;
 }
 
